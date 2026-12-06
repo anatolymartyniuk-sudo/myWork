@@ -24,7 +24,7 @@
 #include <map>
 #include <algorithm>
 
-static const wchar_t* APP_VERSION = L"1.0.7.2";
+static const wchar_t* APP_VERSION = L"1.0.7.3";
 
 // ---------------------------------------------------------------------
 // Константи.
@@ -2502,12 +2502,16 @@ static void AddOwnerText(HMENU menu, UINT id, const std::wstring& text, int icon
                 (LPCWSTR)(UINT_PTR)(g_menuDefs.size() - 1));
 }
 
-// Малювання піктограм пункту (GDI, ~16px навколо cx,cy).
-static void DrawMenuIcon(HDC hdc, int icon, int cx, int cy, bool sel)
+// Малювання піктограм пункту (GDI, ~16px навколо cx,cy). checked -
+// стан "галочки" (для автозапуску): встановлено -> зелена галочка,
+// ні -> порожнє коло.
+static void DrawMenuIcon(HDC hdc, int icon, int cx, int cy, bool sel,
+                         bool checked = false)
 {
     COLORREF blue  = sel ? RGB(255, 255, 255) : RGB(0, 110, 200);
     COLORREF red   = sel ? RGB(255, 190, 190) : RGB(200, 45, 45);
     COLORREF green = sel ? RGB(190, 255, 190) : RGB(20, 140, 80);
+    COLORREF gray  = sel ? RGB(220, 230, 240) : RGB(150, 155, 165);
     HGDIOBJ op = SelectObject(hdc, CreatePen(PS_SOLID, 2,
         (icon == MI_EXIT || icon == MI_REMOVE) ? red : blue));
     HGDIOBJ ob = SelectObject(hdc, GetStockObject(NULL_BRUSH));
@@ -2523,10 +2527,19 @@ static void DrawMenuIcon(HDC hdc, int icon, int cx, int cy, bool sel)
         SelectObject(hdc, ob2);
         break;
     }
-    case MI_AUTOSTART: {     // галочка
-        MoveToEx(hdc, cx - 5, cy, nullptr);
-        LineTo(hdc, cx - 1, cy + 4);
-        LineTo(hdc, cx + 6, cy - 5);
+    case MI_AUTOSTART: {     // галочка (задача є) / порожнє коло (немає)
+        if (checked) {
+            HGDIOBJ og = SelectObject(hdc, CreatePen(PS_SOLID, 2, green));
+            MoveToEx(hdc, cx - 5, cy, nullptr);
+            LineTo(hdc, cx - 1, cy + 4);
+            LineTo(hdc, cx + 6, cy - 5);
+            DeleteObject(SelectObject(hdc, og));
+        } else {
+            HGDIOBJ og = SelectObject(hdc, CreatePen(PS_SOLID, 2, gray));
+            Arc(hdc, cx - 6, cy - 6, cx + 6, cy + 6,
+                cx - 4, cy + 4, cx + 4, cy + 4);
+            DeleteObject(SelectObject(hdc, og));
+        }
         break;
     }
     case MI_FILES: case MI_ADDFOLDER: {   // папка
@@ -2819,7 +2832,8 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         int cx = rc.left + 20;
         int cy = (rc.top + rc.bottom) / 2;
         DrawMenuIcon(di->hDC, idx < g_menuDefs.size() ? g_menuDefs[idx].icon : MI_NONE,
-                     cx, cy, sel && !header);
+                     cx, cy, sel && !header,
+                     idx < g_menuDefs.size() && g_menuDefs[idx].checked);
         SetBkMode(di->hDC, TRANSPARENT);
         if (header)
             SetTextColor(di->hDC, RGB(96, 100, 110));
